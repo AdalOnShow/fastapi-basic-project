@@ -1,5 +1,5 @@
 from fastapi import FastAPI, HTTPException
-from app.schemas import Post_Create
+from app.schemas import Post_Create, Post_Response
 
 app = FastAPI()
 
@@ -29,7 +29,7 @@ def get_posts(limit: int = None, skip: int = 0):
 
 
 @app.get("/posts/{post_id}")
-def get_post(post_id: int):
+def get_post(post_id: int) -> Post_Response:
     post = text_post.get(post_id)
     if post:
         return post
@@ -37,7 +37,7 @@ def get_post(post_id: int):
 
 
 @app.post("/posts")
-def create_post(post: Post_Create):
+def create_post(post: Post_Response) -> Post_Create:
     text_post[len(text_post) + 1] = {"title": post.title, "content": post.content}
     return text_post[len(text_post)]
 
