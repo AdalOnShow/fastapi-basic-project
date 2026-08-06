@@ -7,7 +7,7 @@ requires-python = ">=3.14"
 dependencies = [
     "aiosqlite>=0.22.1",
     "fastapi>=0.141.1",
-    "imagekitio>=5.8.0",
+    "imagekitio[aiohttp]>=5.8.0",
     "python-dotenv>=1.2.2",
     "python-multipart>=0.0.32",
     "sqlalchemy>=2.0.51",

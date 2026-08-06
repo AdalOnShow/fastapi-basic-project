@@ -1,9 +1,16 @@
 from fastapi import FastAPI, HTTPException, File, UploadFile, Form, Depends
+import logging
+import traceback
 from app.schemas import Post_Create, Post_Response
 from app.db import Post, create_db_and_tables, get_async_session
 from sqlalchemy.ext.asyncio import AsyncSession
 from contextlib import asynccontextmanager
 from sqlalchemy import select
+from app.images import imagekit
+import shutil
+import os
+import uuid
+import tempfile
 
 
 @asynccontextmanager
@@ -21,18 +28,52 @@ async def upload_file(
     caption: str = Form(""),
     session: AsyncSession = Depends(get_async_session),
 ):
-    post = Post(
-        caption=caption,
-        url="dummy_url",
-        file_type="photo",
-        file_name="dummy_file_name",
-    )
+    temp_file_path = None
 
-    session.add(post)
-    await session.commit()
-    await session.refresh(post)
+    try:
+        with tempfile.NamedTemporaryFile(
+            delete=False, suffix=os.path.splitext(file.filename)[1]
+        ) as temp_file:
+            temp_file_path = temp_file.name
+            shutil.copyfileobj(file.file, temp_file)
 
-    return post
+        if imagekit is None:
+            raise HTTPException(
+                status_code=500, detail="ImageKit client not configured"
+            )
+
+        upload_response = await imagekit.files.upload(
+            file=open(temp_file_path, "rb"),
+            file_name=file.filename,
+            folder="uploads/",
+        )
+        os.unlink(temp_file_path)
+
+        if upload_response and getattr(upload_response, "url", None):
+            post = Post(
+                caption=caption,
+                url=upload_response.url,
+                file_type=(
+                    "video" if file.content_type.startswith("video/") else "image"
+                ),
+                file_name=getattr(upload_response, "name", file.filename),
+            )
+
+            session.add(post)
+            await session.commit()
+            await session.refresh(post)
+
+            return post
+        else:
+            raise HTTPException(status_code=500, detail="Image upload failed")
+    except Exception as e:
+        logging.getLogger(__name__).exception("upload endpoint error")
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        if temp_file_path and os.path.exists(temp_file_path):
+            os.unlink(temp_file_path)
+        file.file.close()
 
 
 @app.get("/feed")
