@@ -95,3 +95,33 @@ async def get_feed(session: AsyncSession = Depends(get_async_session)):
         )
 
     return {"posts": posts_data}
+
+
+@app.delete("/delete/{post_id}")
+async def delete_post(post_id: str, session: AsyncSession = Depends(get_async_session)):
+    try:
+        result = await session.execute(select(Post).where(Post.id == post_id))
+        post = result.scalar_one_or_none()
+
+        if not post:
+            raise HTTPException(status_code=404, detail="Post not found")
+
+        # Delete the file from ImageKit
+        if imagekit is None:
+            raise HTTPException(
+                status_code=500, detail="ImageKit client not configured"
+            )
+
+        delete_response = await imagekit.files.delete(file_id=post.file_name)
+        if delete_response and getattr(delete_response, "success", False):
+            await session.delete(post)
+            await session.commit()
+            return {"message": "Post deleted successfully"}
+        else:
+            raise HTTPException(
+                status_code=500, detail="Failed to delete file from ImageKit"
+            )
+    except Exception as e:
+        logging.getLogger(__name__).exception("delete endpoint error")
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
