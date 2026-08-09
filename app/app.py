@@ -100,7 +100,9 @@ async def get_feed(session: AsyncSession = Depends(get_async_session)):
 @app.delete("/delete/{post_id}")
 async def delete_post(post_id: str, session: AsyncSession = Depends(get_async_session)):
     try:
-        result = await session.execute(select(Post).where(Post.id == post_id))
+        id = uuid.UUID(post_id)
+        result = await session.execute(select(Post).where(Post.id == id))
+        print(result)
         post = result.scalar_one_or_none()
 
         if not post:
